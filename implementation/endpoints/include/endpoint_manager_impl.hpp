@@ -74,6 +74,14 @@ public:
      */
     void clear_client_endpoints(service_t _service, instance_t _instance, major_version_t _major, bool _reliable,
                                 std::optional<disconnect_reason_e> _disconnect);
+    /**
+     * @brief Clears the remote service info and the client endpoints, atomically.
+     *
+     * Clearing both separately would let a concurrent find_or_create_remote_client() recreate a client endpoint from the
+     * remote service info in between.
+     */
+    void clear_remote_service(service_t _service, instance_t _instance, major_version_t _major, bool _reliable,
+                              std::optional<disconnect_reason_e> _disconnect);
     void find_or_create_multicast_endpoint(service_t _service, instance_t _instance, major_version_t _major,
                                            const boost::asio::ip::address& _sender, const boost::asio::ip::address& _address,
                                            uint16_t _port);
@@ -137,6 +145,20 @@ private:
     void finish_stop();
 
     std::shared_ptr<boardnet_endpoint> find_remote_client(service_t _service, instance_t _instance, major_version_t _major, bool _reliable);
+    void clear_remote_service_info_unlocked(service_t _service, instance_t _instance, major_version_t _major, bool _reliable);
+    /// A client endpoint taken out of the bookkeeping, to be stopped once endpoint_mutex_ is released.
+    struct removed_client_endpoint_t {
+        std::shared_ptr<boardnet_endpoint> endpoint_;
+        boost::asio::ip::address remote_address_;
+        port_t remote_port_{0};
+        port_t local_port_{0};
+    };
+    /// Caller holds endpoint_mutex_.
+    /// @return the removed client endpoint, if no other service still uses it.
+    removed_client_endpoint_t remove_client_endpoint_unlocked(service_t _service, instance_t _instance, major_version_t _major,
+                                                              bool _reliable);
+    /// Must be called without holding endpoint_mutex_.
+    void stop_client_endpoint(const removed_client_endpoint_t& _removed, bool _reliable, std::optional<disconnect_reason_e> _disconnect);
     std::shared_ptr<boardnet_endpoint> create_remote_client(service_t _service, instance_t _instance, major_version_t _major,
                                                             bool _reliable);
     std::shared_ptr<boardnet_endpoint> create_client_endpoint(const boost::asio::ip::address& _address, uint16_t _local_port,

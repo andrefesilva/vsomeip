@@ -301,7 +301,11 @@ void endpoint_manager_impl::add_remote_service_info(service_t _service, instance
 
 void endpoint_manager_impl::clear_remote_service_info(service_t _service, instance_t _instance, major_version_t _major, bool _reliable) {
     std::scoped_lock its_lock(endpoint_mutex_);
+    clear_remote_service_info_unlocked(_service, _instance, _major, _reliable);
+}
 
+void endpoint_manager_impl::clear_remote_service_info_unlocked(service_t _service, instance_t _instance, major_version_t _major,
+                                                               bool _reliable) {
     auto found = remote_service_info_.find({_service, _instance, _major});
     if (found != remote_service_info_.end()) {
         if (found->second.erase(_reliable) && found->second.empty()) {
@@ -419,7 +423,27 @@ bool endpoint_manager_impl::remove_server_endpoint(uint16_t _port, bool _reliabl
 
 void endpoint_manager_impl::clear_client_endpoints(service_t _service, instance_t _instance, major_version_t _major, bool _reliable,
                                                    std::optional<disconnect_reason_e> _disconnect) {
+    removed_client_endpoint_t its_removed;
+    {
+        std::scoped_lock its_lock(endpoint_mutex_);
+        its_removed = remove_client_endpoint_unlocked(_service, _instance, _major, _reliable);
+    }
+    stop_client_endpoint(its_removed, _reliable, _disconnect);
+}
 
+void endpoint_manager_impl::clear_remote_service(service_t _service, instance_t _instance, major_version_t _major, bool _reliable,
+                                                 std::optional<disconnect_reason_e> _disconnect) {
+    removed_client_endpoint_t its_removed;
+    {
+        std::scoped_lock its_lock(endpoint_mutex_);
+        clear_remote_service_info_unlocked(_service, _instance, _major, _reliable);
+        its_removed = remove_client_endpoint_unlocked(_service, _instance, _major, _reliable);
+    }
+    stop_client_endpoint(its_removed, _reliable, _disconnect);
+}
+
+endpoint_manager_impl::removed_client_endpoint_t
+endpoint_manager_impl::remove_client_endpoint_unlocked(service_t _service, instance_t _instance, major_version_t _major, bool _reliable) {
     assert(_major != ANY_MAJOR); // see comment below
     std::shared_ptr<boardnet_endpoint> its_endpoint;
 
@@ -429,87 +453,84 @@ void endpoint_manager_impl::clear_client_endpoints(service_t _service, instance_
 
     bool other_services_reachable_through_endpoint(false);
 
-    {
-        std::scoped_lock its_lock(endpoint_mutex_);
-        // Major-scoped: only the exact (service, instance, major) entry is matched, so expiring
-        // one major of a (service, instance) never touches a different, still-alive major's
-        // client endpoint bookkeeping.
-        auto found_si = remote_services_.find({_service, _instance, _major});
-        // All known callers now resolve to a concrete major before reaching here (see
-        // routing_manager_impl::request_service()/release_service(), which resolve via
-        // find_service() -- the same one-major-per-(service,instance) resolution used
-        // everywhere else -- rather than forwarding a possibly-ANY_MAJOR value). remote_services_
-        // should therefore never actually be keyed by ANY_MAJOR. Kept as a defensive fallback with
-        // an error log: if this is ever hit, some caller has regressed back to passing ANY_MAJOR.
-        if (found_si == remote_services_.end() && _major == ANY_MAJOR) {
-            VSOMEIP_ERROR_P << "called with ANY_MAJOR for [" << hex4(_service) << "." << hex4(_instance)
-                            << "] -- falling back to an arbitrary concrete-major match; this should be unreachable";
-            found_si = std::find_if(remote_services_.begin(), remote_services_.end(), [&_service, &_instance](auto const& kv) {
-                return kv.first.service == _service && kv.first.instance == _instance;
-            });
+    // Major-scoped: only the exact (service, instance, major) entry is matched, so expiring
+    // one major of a (service, instance) never touches a different, still-alive major's
+    // client endpoint bookkeeping.
+    auto found_si = remote_services_.find({_service, _instance, _major});
+    // All known callers now resolve to a concrete major before reaching here (see
+    // routing_manager_impl::request_service()/release_service(), which resolve via
+    // find_service() -- the same one-major-per-(service,instance) resolution used
+    // everywhere else -- rather than forwarding a possibly-ANY_MAJOR value). remote_services_
+    // should therefore never actually be keyed by ANY_MAJOR. Kept as a defensive fallback with
+    // an error log: if this is ever hit, some caller has regressed back to passing ANY_MAJOR.
+    if (found_si == remote_services_.end() && _major == ANY_MAJOR) {
+        VSOMEIP_ERROR_P << "called with ANY_MAJOR for [" << hex4(_service) << "." << hex4(_instance)
+                        << "] -- falling back to an arbitrary concrete-major match; this should be unreachable";
+        found_si = std::find_if(remote_services_.begin(), remote_services_.end(), [&_service, &_instance](auto const& kv) {
+            return kv.first.service == _service && kv.first.instance == _instance;
+        });
+    }
+    if (found_si != remote_services_.end()) {
+        if (const auto found_reliability = found_si->second.find(_reliable); found_reliability != found_si->second.end()) {
+            service_instances_[_service][_major].erase(found_reliability->second.get());
+            its_endpoint = found_reliability->second;
+            found_si->second.erase(found_reliability);
+            if (found_si->second.empty()) {
+                remote_services_.erase(found_si);
+            }
         }
-        if (found_si != remote_services_.end()) {
-            if (const auto found_reliability = found_si->second.find(_reliable); found_reliability != found_si->second.end()) {
-                service_instances_[_service][_major].erase(found_reliability->second.get());
-                its_endpoint = found_reliability->second;
-                found_si->second.erase(found_reliability);
-                if (found_si->second.empty()) {
-                    remote_services_.erase(found_si);
-                }
+    }
+
+    // Only stop and delete the endpoint if none of the services
+    // reachable through it is online anymore.
+    if (its_endpoint) {
+        for (const auto& [its_si, its_reliability_map] : remote_services_) {
+            if (const auto found_reliability = its_reliability_map.find(_reliable);
+                found_reliability != its_reliability_map.end() && found_reliability->second == its_endpoint) {
+                other_services_reachable_through_endpoint = true;
+                break;
             }
         }
 
-        // Only stop and delete the endpoint if none of the services
-        // reachable through it is online anymore.
-        if (its_endpoint) {
-            for (const auto& [its_si, its_reliability_map] : remote_services_) {
-                if (const auto found_reliability = its_reliability_map.find(_reliable);
-                    found_reliability != its_reliability_map.end() && found_reliability->second == its_endpoint) {
-                    other_services_reachable_through_endpoint = true;
-                    break;
+        if (!other_services_reachable_through_endpoint) {
+            partition_id_t its_partition;
+
+            its_partition = configuration_->get_partition_id(_service, _instance);
+
+            if (_reliable) {
+                std::shared_ptr<tcp_client_endpoint_impl> its_tcp_client_endpoint =
+                        std::dynamic_pointer_cast<tcp_client_endpoint_impl>(its_endpoint);
+                if (its_tcp_client_endpoint) {
+                    its_local_port = its_tcp_client_endpoint->get_local_port();
+                    its_remote_port = its_tcp_client_endpoint->get_remote_port();
+                    its_tcp_client_endpoint->get_remote_address(its_remote_address);
+                }
+            } else {
+                std::shared_ptr<udp_client_endpoint_impl> its_udp_client_endpoint =
+                        std::dynamic_pointer_cast<udp_client_endpoint_impl>(its_endpoint);
+                if (its_udp_client_endpoint) {
+                    its_local_port = its_udp_client_endpoint->get_local_port();
+                    its_remote_port = its_udp_client_endpoint->get_remote_port();
+                    its_udp_client_endpoint->get_remote_address(its_remote_address);
                 }
             }
-
-            if (!other_services_reachable_through_endpoint) {
-                partition_id_t its_partition;
-
-                its_partition = configuration_->get_partition_id(_service, _instance);
-
-                if (_reliable) {
-                    std::shared_ptr<tcp_client_endpoint_impl> its_tcp_client_endpoint =
-                            std::dynamic_pointer_cast<tcp_client_endpoint_impl>(its_endpoint);
-                    if (its_tcp_client_endpoint) {
-                        its_local_port = its_tcp_client_endpoint->get_local_port();
-                        its_remote_port = its_tcp_client_endpoint->get_remote_port();
-                        its_tcp_client_endpoint->get_remote_address(its_remote_address);
-                    }
-                } else {
-                    std::shared_ptr<udp_client_endpoint_impl> its_udp_client_endpoint =
-                            std::dynamic_pointer_cast<udp_client_endpoint_impl>(its_endpoint);
-                    if (its_udp_client_endpoint) {
-                        its_local_port = its_udp_client_endpoint->get_local_port();
-                        its_remote_port = its_udp_client_endpoint->get_remote_port();
-                        its_udp_client_endpoint->get_remote_address(its_remote_address);
-                    }
-                }
-                const auto found_ip = client_endpoints_.find(its_remote_address);
-                if (found_ip != client_endpoints_.end()) {
-                    const auto found_port = found_ip->second.find(its_remote_port);
-                    if (found_port != found_ip->second.end()) {
-                        auto found_reliable = found_port->second.find(_reliable);
-                        if (found_reliable != found_port->second.end()) {
-                            const auto found_partition = found_reliable->second.find(its_partition);
-                            if (found_partition != found_reliable->second.end()) {
-                                if (found_partition->second == its_endpoint) {
-                                    found_reliable->second.erase(its_partition);
-                                    // delete if necessary
-                                    if (0 == found_reliable->second.size()) {
-                                        found_port->second.erase(_reliable);
-                                        if (0 == found_port->second.size()) {
-                                            found_ip->second.erase(found_port);
-                                            if (0 == found_ip->second.size()) {
-                                                client_endpoints_.erase(found_ip);
-                                            }
+            const auto found_ip = client_endpoints_.find(its_remote_address);
+            if (found_ip != client_endpoints_.end()) {
+                const auto found_port = found_ip->second.find(its_remote_port);
+                if (found_port != found_ip->second.end()) {
+                    auto found_reliable = found_port->second.find(_reliable);
+                    if (found_reliable != found_port->second.end()) {
+                        const auto found_partition = found_reliable->second.find(its_partition);
+                        if (found_partition != found_reliable->second.end()) {
+                            if (found_partition->second == its_endpoint) {
+                                found_reliable->second.erase(its_partition);
+                                // delete if necessary
+                                if (0 == found_reliable->second.size()) {
+                                    found_port->second.erase(_reliable);
+                                    if (0 == found_port->second.size()) {
+                                        found_ip->second.erase(found_port);
+                                        if (0 == found_ip->second.size()) {
+                                            client_endpoints_.erase(found_ip);
                                         }
                                     }
                                 }
@@ -520,11 +541,20 @@ void endpoint_manager_impl::clear_client_endpoints(service_t _service, instance_
             }
         }
     }
-    if (!other_services_reachable_through_endpoint && its_endpoint) {
-        release_used_client_port(its_remote_address, its_remote_port, _reliable, its_local_port);
-
-        its_endpoint->stop(_disconnect == disconnect_reason_e::CONNECTION_LOST);
+    if (other_services_reachable_through_endpoint || !its_endpoint) {
+        return {};
     }
+    return {its_endpoint, its_remote_address, its_remote_port, its_local_port};
+}
+
+void endpoint_manager_impl::stop_client_endpoint(const removed_client_endpoint_t& _removed, bool _reliable,
+                                                 std::optional<disconnect_reason_e> _disconnect) {
+    if (!_removed.endpoint_) {
+        return;
+    }
+    release_used_client_port(_removed.remote_address_, _removed.remote_port_, _reliable, _removed.local_port_);
+
+    _removed.endpoint_->stop(_disconnect == disconnect_reason_e::CONNECTION_LOST);
 }
 
 void endpoint_manager_impl::find_or_create_multicast_endpoint(service_t _service, instance_t _instance, major_version_t _major,

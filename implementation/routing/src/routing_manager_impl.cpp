@@ -1700,12 +1700,10 @@ routing_manager_impl::add_routing_info(service_t _service, instance_t _instance,
 
     // Update the changed endpoints
     if (must_clear_reliable) {
-        ep_mgr_impl_->clear_client_endpoints(_service, _instance, _major, true, std::nullopt);
-        ep_mgr_impl_->clear_remote_service_info(_service, _instance, _major, true);
+        ep_mgr_impl_->clear_remote_service(_service, _instance, _major, true, std::nullopt);
     }
     if (must_clear_unreliable) {
-        ep_mgr_impl_->clear_client_endpoints(_service, _instance, _major, false, std::nullopt);
-        ep_mgr_impl_->clear_remote_service_info(_service, _instance, _major, false);
+        ep_mgr_impl_->clear_remote_service(_service, _instance, _major, false, std::nullopt);
     }
 
     // Create/Update service info
@@ -1907,15 +1905,11 @@ void routing_manager_impl::del_routing_info_unlocked(service_t _service, instanc
         e->unset_payload(true);
     }
 
-    // Clear the remote service info before the client endpoints: send() creates client endpoints without holding
-    // remote_routing_info_mutex_, and must not recreate one from the remote service info in between.
     if (_has_reliable) {
-        ep_mgr_impl_->clear_remote_service_info(_service, _instance, _major, true);
-        ep_mgr_impl_->clear_client_endpoints(_service, _instance, _major, true, _reason);
+        ep_mgr_impl_->clear_remote_service(_service, _instance, _major, true, _reason);
     }
     if (_has_unreliable) {
-        ep_mgr_impl_->clear_remote_service_info(_service, _instance, _major, false);
-        ep_mgr_impl_->clear_client_endpoints(_service, _instance, _major, false, _reason);
+        ep_mgr_impl_->clear_remote_service(_service, _instance, _major, false, _reason);
     }
 
     ep_mgr_impl_->clear_multicast_endpoints(_service, _instance, _major);
