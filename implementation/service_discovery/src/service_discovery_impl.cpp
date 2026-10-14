@@ -2650,9 +2650,15 @@ void service_discovery_impl::on_repetition_phase_timer_expired(const boost::syst
         if (its_timer_pair != repetition_phase_timers_.end()) {
             std::chrono::milliseconds new_delay(0);
             uint8_t repetition(0);
-            bool move_to_main(false);
             if (_repetition <= repetitions_max_) {
                 // Sent offers, double time to wait and start timer again.
+                std::vector<std::shared_ptr<message_impl>> its_messages;
+                auto its_message = std::make_shared<message_impl>();
+                its_messages.push_back(its_message);
+                insert_offer_entries(its_messages, its_timer_pair->second, true);
+
+                // Serialize and send
+                send(its_messages);
 
                 new_delay = std::chrono::milliseconds(_last_delay * 2);
                 repetition = ++_repetition;
@@ -2665,23 +2671,14 @@ void service_discovery_impl::on_repetition_phase_timer_expired(const boost::syst
                 // the cyclic offer delay before moving the offers in to main
                 // phase
                 if (last_offer_shorter_half_offer_delay_ago()) {
-                    move_to_main = true;
+                    move_offers_into_main_phase(_timer);
+                    return;
                 } else {
                     new_delay = cyclic_offer_delay_;
                     repetition = 0;
                 }
             }
-            std::vector<std::shared_ptr<message_impl>> its_messages;
-            auto its_message = std::make_shared<message_impl>();
-            its_messages.push_back(its_message);
-            insert_offer_entries(its_messages, its_timer_pair->second, true);
 
-            // Serialize and send
-            send(its_messages);
-            if (move_to_main) {
-                move_offers_into_main_phase(_timer);
-                return;
-            }
             its_timer_pair->first->expires_after(new_delay);
             its_timer_pair->first->async_wait(std::bind(&service_discovery_impl::on_repetition_phase_timer_expired, this,
                                                         std::placeholders::_1, its_timer_pair->first, repetition, new_delay.count()));

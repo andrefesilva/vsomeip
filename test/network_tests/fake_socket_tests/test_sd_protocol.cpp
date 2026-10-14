@@ -810,6 +810,60 @@ TEST_F(increased_initial_delay_with_multiple_instances, sends_stop_offer_for_eac
     EXPECT_TRUE(router_one_sd_gate_->wait_for_blocked(common::scaled_timeout(std::chrono::seconds(2))));
 }
 
+struct sd_repetition_phase : public base_fake_socket_fixture {
+
+    void start_apps() {
+        ecu_two_.add_app(ecu_two_server_name_);
+
+        ecu_one_.prepare();
+        ecu_two_.prepare();
+
+        ASSERT_TRUE(set_udp_data_pipe({ecu_two_.sd_endpoint(), router_two_name_}, udp_party::any(), sd_send_gate_->get_data_pipe()));
+
+        ecu_one_.start_apps();
+        ecu_two_.start_apps();
+
+        server_ = ecu_two_.apps_[ecu_two_server_name_];
+        ASSERT_NE(server_, nullptr);
+        ASSERT_TRUE(server_->app_state_record_.wait_for_last(vsomeip::state_type_e::ST_REGISTERED));
+        // A router joins the SD multicast group only after its external routing is ready. Before that, an offer gets no endpoints
+        // and is never sent.
+        ASSERT_TRUE(await_multicast_join(multicast_ep_.address(), 2));
+    }
+
+    // Default service discovery configuration: the test is about vsomeip's own repetition phase.
+    // ecu_one only receives the offers.
+    ecu_setup ecu_one_{"ecu_one", boardnet::ecu_one_config, *socket_manager_};
+    ecu_setup ecu_two_{"ecu_two", ecu_config{boardnet::ecu_two_config}.add_interface({interfaces::boardnet::service_3344}),
+                       *socket_manager_};
+
+    // Default SD multicast group address (VSOMEIP_SD_DEFAULT_MULTICAST); not overridden here.
+    boost::asio::ip::udp::endpoint const multicast_ep_{boost::asio::ip::make_address("224.224.224.0"), 30490};
+
+    std::shared_ptr<someip_gate> sd_send_gate_ = someip_gate::create();
+    app* server_{};
+};
+
+// The offer is sent once, followed by repetitions_max_ repetitions. The timer
+// expiry that ends the repetition phase must not send yet another offer.
+// With the defaults (10ms base delay, 3 repetitions, 1000ms cyclic offer delay) the offers go out at
+// ~0/10/30/70ms and the phase ends at ~150ms, where the extra offer used to be sent. The next offer is a
+// main phase one, which comes at least half a cyclic offer delay after the end of the repetition phase.
+// The quiet window is not scaled: scaling it could let that main phase offer in.
+TEST_F(sd_repetition_phase, sends_repetitions_max_offers_in_repetition_phase) {
+    start_apps();
+
+    server_->offer(interfaces::boardnet::service_3344.instance_);
+
+    auto const& its_sd_config = ecu_two_.config().service_discovery_;
+    someip_sd_record_message const its_offer{sd::entry_type_e::OFFER_SERVICE, static_cast<ttl_t>(its_sd_config.ttl_)};
+    auto const its_expected = size_t{1} + its_sd_config.repetitions_max_;
+
+    ASSERT_TRUE(sd_send_gate_->sd_record_.wait_for_count(its_offer, its_expected)) << sd_send_gate_->sd_record_;
+    EXPECT_FALSE(sd_send_gate_->sd_record_.wait_for_count(its_offer, its_expected + 1, std::chrono::milliseconds(500)))
+            << sd_send_gate_->sd_record_;
+}
+
 struct sd_header_validation : public base_fake_socket_fixture {
     ecu_setup ecu_one_{"ecu_one", boardnet::ecu_one_config, *socket_manager_};
     ecu_setup ecu_two_{"ecu_two", boardnet::ecu_two_config, *socket_manager_};
@@ -1130,11 +1184,11 @@ TEST_F(test_subscription_expiration, renewals_keep_the_remote_subscription_alive
     prepare_ecus_and_apps();
     establish_subscription();
 
-    // ecu_one renews on every offer of ecu_two, which ecu_two acknowledges. The repetition phase
-    // accounts for repetitions_max_ + 2 of them and every later one comes renewal_cadence_ after
-    // the previous, so this waits for about two subscription ttls.
+    // ecu_one renews on every offer of ecu_two, which ecu_two acknowledges. The initial offer and
+    // the repetition phase account for repetitions_max_ + 1 of them and every later one comes
+    // renewal_cadence_ after the previous, so this waits for about two subscription ttls.
     size_t const its_acks =
-            ecu_two_.config().service_discovery_.repetitions_max_ + 2 + static_cast<size_t>(2 * subscription_ttl() / renewal_cadence_);
+            ecu_two_.config().service_discovery_.repetitions_max_ + 1 + static_cast<size_t>(2 * subscription_ttl() / renewal_cadence_);
     ASSERT_TRUE(ecu_two_sd_send_gate_->sd_record_.wait_for_count(subscribe_ack(), its_acks, common::scaled_timeout(5 * subscription_ttl())))
             << "ecu_one stopped renewing: " << ecu_two_sd_send_gate_->sd_record_;
     EXPECT_TRUE(provider_subscriptions_.equals({subscribed})) << "a renewed subscription was expired: " << provider_subscriptions_;
