@@ -1545,7 +1545,7 @@ void service_discovery_impl::process_findservice_serviceentry(service_t _service
         auto const instance = info->get_instance();
         auto const major = info->get_major();
         if (_instance == ANY_INSTANCE || _instance == instance) {
-            if (info->is_ready_to_offer()) {
+            if (info->is_ready_to_offer() && !is_in_initial_wait_phase(info)) {
                 if (_major == ANY_MAJOR || _major == major) {
                     if (_minor == 0xFFFFFFFF || _minor <= info->get_minor()) {
                         send_uni_or_multicast_offerservice(info, _unicast_flag);
@@ -2894,6 +2894,19 @@ void service_discovery_impl::send_uni_or_multicast_offerservice(const std::share
         // SIP_SD_91
         // Find messages received with Unicast Flag set to 0 (multicast), shall be ignored
     }
+}
+
+bool service_discovery_impl::is_in_initial_wait_phase(const std::shared_ptr<const serviceinfo>& _info) {
+    // Offers stay in collected_offers_ until the offer debounce timer moves them into the repetition phase
+    std::scoped_lock its_lock(collected_offers_mutex_);
+    if (auto const service_it = collected_offers_.find(_info->get_service()); service_it != collected_offers_.end()) {
+        if (auto const instance_it = service_it->second.find(_info->get_instance()); instance_it != service_it->second.end()) {
+            if (auto const major_it = instance_it->second.find(_info->get_major()); major_it != instance_it->second.end()) {
+                return major_it->second == _info;
+            }
+        }
+    }
+    return false;
 }
 
 bool service_discovery_impl::last_offer_shorter_half_offer_delay_ago() {

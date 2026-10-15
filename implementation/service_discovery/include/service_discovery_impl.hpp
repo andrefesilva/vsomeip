@@ -214,6 +214,7 @@ private:
     void stop_main_phase_timer();
 
     void send_uni_or_multicast_offerservice(const std::shared_ptr<const serviceinfo>& _info, bool _unicast_flag);
+    bool is_in_initial_wait_phase(const std::shared_ptr<const serviceinfo>& _info);
     bool last_offer_shorter_half_offer_delay_ago();
     void send_unicast_offer_service(const std::shared_ptr<const serviceinfo>& _info);
     void send_multicast_offer_service(const std::shared_ptr<const serviceinfo>& _info);

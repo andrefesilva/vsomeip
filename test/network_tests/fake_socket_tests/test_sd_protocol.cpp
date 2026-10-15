@@ -919,6 +919,57 @@ TEST_F(sd_header_validation, prs_someipsd_00154_sd_offer_with_nonzero_client_id_
             << "SD OFFER with Client-ID = 0x0000 was not accepted, recorded: " << client->availability_record_;
 }
 
+struct sd_initial_wait_phase : public base_fake_socket_fixture {
+    ecu_setup ecu_one_{"ecu_one", boardnet::ecu_one_config, *socket_manager_};
+    // The initial delay keeps ecu_two in the initial wait phase for the whole test.
+    ecu_setup ecu_two_{
+            "ecu_two",
+            ecu_config{boardnet::ecu_two_config}.with_initial_delay(10000, 10000).add_interface({interfaces::boardnet::service_3344}),
+            *socket_manager_};
+
+    boost::asio::ip::udp::endpoint const multicast_ep_{boost::asio::ip::make_address("224.224.224.0"), 30490};
+};
+
+// A server must not answer a FindService while its offer is still in the initial wait phase.
+TEST_F(sd_initial_wait_phase, find_is_not_answered_during_initial_wait_phase) {
+    ecu_one_.add_guest({"guest_client", 0x1338});
+    ecu_two_.add_guest({"guest_server", 0x1337});
+
+    ecu_one_.prepare();
+    ecu_two_.prepare();
+
+    ecu_one_.start_apps();
+    ecu_two_.start_apps();
+
+    auto* client = ecu_one_.apps_["guest_client"];
+    auto* server = ecu_two_.apps_["guest_server"];
+
+    ASSERT_TRUE(server->app_state_record_.wait_for_last(vsomeip::state_type_e::ST_REGISTERED));
+    ASSERT_TRUE(client->app_state_record_.wait_for_last(vsomeip::state_type_e::ST_REGISTERED));
+    // A router joins the SD multicast group only after its external routing is ready, which the offer needs to get its endpoints.
+    ASSERT_TRUE(await_multicast_join(multicast_ep_.address(), 2));
+
+    auto sent_by_router_two = someip_gate::create("sent_by_router_two");
+    ASSERT_TRUE(set_udp_data_pipe({ecu_two_.sd_endpoint(), router_two_name_}, udp_party::any(), sent_by_router_two->get_data_pipe()));
+    auto received_by_router_two = someip_gate::create("received_by_router_two");
+    ASSERT_TRUE(set_udp_data_pipe(udp_party::any(), {multicast_ep_, router_two_name_}, received_by_router_two->get_data_pipe()));
+
+    server->offer(interfaces::boardnet::service_3344.instance_);
+    ASSERT_TRUE(wait_for_command("guest_server", router_two_name_, protocol::id_e::OFFER_SERVICE_ID, socket_role::server));
+    client->request_service(interfaces::boardnet::service_3344.instance_);
+
+    auto const has_entry = [](sd::entry_type_e _type) {
+        return [_type](auto const& _record) {
+            return std::any_of(_record.begin(), _record.end(),
+                               [_type](auto const& _entry) { return _entry.id_ == _type && _entry.ttl_ > 0; });
+        };
+    };
+    ASSERT_TRUE(received_by_router_two->sd_record_.wait_for(has_entry(sd::entry_type_e::FIND_SERVICE)));
+    EXPECT_FALSE(sent_by_router_two->sd_record_.wait_for(has_entry(sd::entry_type_e::OFFER_SERVICE),
+                                                         common::scaled_timeout(std::chrono::milliseconds(500))))
+            << sent_by_router_two->sd_record_;
+}
+
 TEST_F(test_field_resubscribe, multiple_clients_partial_unsubscribe) {
     prepare_ecus_and_apps();
 
