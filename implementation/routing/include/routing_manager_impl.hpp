@@ -130,8 +130,6 @@ public:
                                         minor_version_t _minor, bool _call_stub);
     void on_stop_offer_service(client_t _client, service_t _service, instance_t _instance, major_version_t _major, minor_version_t _minor);
 
-    void on_pong(client_t _client);
-
     void on_ack_outbound_subscribe_with_multicast(service_t _service, instance_t _instance, major_version_t _major,
                                                   const boost::asio::ip::address& _sender, const boost::asio::ip::address& _address,
                                                   uint16_t _port);
@@ -255,11 +253,6 @@ public:
 
     bool is_external_routing_ready() const;
 
-    bool handle_service_rerequest(client_t _client, service_t _service, instance_t _instance, major_version_t _major);
-
-    void remove_pending_requests(pending_request_removal_type_e _removal_type, client_t _client, service_t _service = ANY_SERVICE,
-                                 instance_t _instance = ANY_INSTANCE);
-
     std::shared_ptr<policy_manager_impl> get_policy_manager() const override;
     std::shared_ptr<security> get_security() const override;
 
@@ -345,9 +338,6 @@ private:
 
     void restart_network_state_log_timer();
 
-    bool handle_local_offer_service(client_t _client, service_t _service, instance_t _instance, major_version_t _major,
-                                    minor_version_t _minor);
-
     void send_subscribe(client_t _client, service_t _service, instance_t _instance, eventgroup_t _eventgroup, major_version_t _major,
                         event_t _event, const std::shared_ptr<debounce_filter_impl_t>& _filter);
 
@@ -403,9 +393,6 @@ private:
                                 const boost::asio::ip::address& _remote_address) const;
 
     bool has_subscribed_eventgroup(service_t _service, instance_t _instance, major_version_t _major) const;
-
-    void remove_pending_requests_unlocked(pending_request_removal_type_e _removal_type, client_t _client, service_t _service = ANY_SERVICE,
-                                          instance_t _instance = ANY_INSTANCE);
 
     std::shared_ptr<local_endpoint> find_routing_endpoint(client_t _client) const;
     bool send_event(client_t _client, std::shared_ptr<message> _message, bool _force) override;
@@ -488,15 +475,6 @@ private:
 
     mutable std::mutex services_state_mutex_;
     local_offering_table local_services_table_;
-
-    // map to store pending offers.
-    // 1st client id in tuple: client id of new offering application
-    // 2nd client id in tuple: client id of previously/stored offering application
-    versioned_service_instance_map<std::tuple<minor_version_t, client_t, client_t>> pending_offers_;
-    // map to store pending requests
-    // 1st client id corresponds to the id of the offering application
-    // 2nd set of client id corresponds to the ids of the requesting applications
-    versioned_service_instance_map<std::pair<client_t, std::set<client_t>>> pending_requests_;
 
     std::mutex remote_subscription_state_mutex_;
     std::map<std::tuple<service_t, instance_t, major_version_t, eventgroup_t, client_t>, subscription_state_e> remote_subscription_state_;

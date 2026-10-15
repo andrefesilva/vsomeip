@@ -13,6 +13,7 @@
 #include <atomic>
 #include <unordered_set>
 #include <vector>
+#include <forward_list>
 
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/steady_timer.hpp>
@@ -83,6 +84,12 @@ public:
 
     void deregister_client(client_t _client);
 
+    /// Cleans up pending requests and offers for the given deregistering client.
+    ///
+    /// @returns A list of pending offers that need to be re-offered by the routing manager.
+    std::forward_list<std::tuple<client_t, service_t, instance_t, major_version_t, minor_version_t>>
+    cleanup_pending_entries_for_client(client_t _client);
+
     void on_register_application(client_t _client, const boost::asio::ip::address& _address, port_t _port);
 
     bool send_provided_event_resend_request(client_t _client, pending_remote_offer_id_t _id);
@@ -113,12 +120,26 @@ public:
 
     void send_suspend() const;
 
+    bool check_local_offer_conflict(client_t _client, service_t _service, instance_t _instance, major_version_t _major,
+                                    minor_version_t _minor);
+
+    bool handle_service_rerequest(client_t _client, service_t _service, instance_t _instance, major_version_t _major);
+
+    void remove_pending_requests(pending_request_removal_type_e _removal_type, client_t _client, service_t _service = ANY_SERVICE,
+                                 instance_t _instance = ANY_INSTANCE);
+
 private:
+    client_t find_local_provider(service_t _service, instance_t _instance, major_version_t _major,
+                                 [[maybe_unused]] std::scoped_lock<std::mutex> const& _offerings_lock) const;
+
     [[nodiscard]] std::string get_client_info(client_t _client) const;
 
     void on_deregister_application(client_t _client);
 
     void on_offered_service_request(client_t _client, offer_type_e _offer_type);
+
+    void remove_pending_requests_unlocked(pending_request_removal_type_e _removal_type, client_t _client, service_t _service = ANY_SERVICE,
+                                          instance_t _instance = ANY_INSTANCE);
 
     void distribute_credentials(client_t _hoster, service_t _service, instance_t _instance);
 
@@ -184,6 +205,19 @@ private:
 
     local_offering_table offered_services_;
     mutable std::mutex offerings_mutex_;
+    // map to store pending offers
+    // protected by offerings_mutex_
+    // 1st client id in tuple: client id of new offering application
+    // 2nd client id in tuple: client id of previously/stored offering application
+    versioned_service_instance_map<std::tuple<minor_version_t, client_t, client_t>> pending_offers_;
+
+    // map to store pending requests
+    // protected by requests_mutex_
+    // 1st client id corresponds to the id of the offering application
+    // 2nd set of client id corresponds to the ids of the requesting applications
+    versioned_service_instance_map<std::pair<client_t, std::set<client_t>>> pending_requests_;
+    mutable std::mutex requests_mutex_;
+
     std::shared_ptr<configuration> configuration_;
 
     bool is_socket_activated_;

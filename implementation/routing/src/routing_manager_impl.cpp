@@ -275,10 +275,39 @@ bool routing_manager_impl::offer_service(client_t _client, service_t _service, i
                                          minor_version_t _minor) {
     std::scoped_lock its_lock{mutex_};
 
-    if (!handle_local_offer_service(_client, _service, _instance, _major, _minor)) {
+    // Note: Following needs to happen outside services_state_mutex_ to avoid lock-order inversion with concurrent REQUEST_SERVICE_ID
+    // processing when security is enabled:
+    if (!stub_->check_local_offer_conflict(_client, _service, _instance, _major, _minor)) {
         VSOMEIP_INFO_P << "(" << hex4(_client) << "): [" << hex4(_service) << "." << hex4(_instance) << ":" << int(_major) << "." << _minor
-                       << "] (" << std::boolalpha << true << ")" << " not offering, returned from handle_local_offer_service!";
+                       << "] (" << std::boolalpha << true << ")" << " not offering, returned from check_local_offer_conflict!";
         return false;
+    }
+    {
+        std::scoped_lock its_lock_services_state{services_state_mutex_};
+        // check if the same service instance is already offered remotely
+        if (offer_service_base(_client, _service, _instance, _major, _minor)) {
+            local_services_table_.add(_service, _instance, _major, _minor, _client);
+        } else {
+            std::string its_remote{"unknown"};
+            if (auto its_remote_info = find_service(_service, _instance, _major); its_remote_info) {
+                boost::asio::ip::address its_address;
+                uint16_t its_port{0};
+                if (auto its_tcp = std::dynamic_pointer_cast<tcp_client_endpoint_impl>(its_remote_info->get_endpoint(true));
+                    its_tcp && its_tcp->get_remote_address(its_address)) {
+                    its_port = its_tcp->get_remote_port();
+                } else if (auto its_udp = std::dynamic_pointer_cast<udp_client_endpoint_impl>(its_remote_info->get_endpoint(false));
+                           its_udp && its_udp->get_remote_address(its_address)) {
+                    its_port = its_udp->get_remote_port();
+                }
+                if (!its_address.is_unspecified()) {
+                    its_remote = its_address.to_string() + ":" + std::to_string(its_port);
+                }
+            }
+            VSOMEIP_ERROR_P << "Rejecting service registration. Application " << get_client_info(_client) << " is trying to offer ["
+                            << hex4(_service) << "." << hex4(_instance) << "." << static_cast<uint32_t>(_major) << "." << _minor
+                            << "] already offered remotely by " << its_remote;
+            return false;
+        }
     }
 
     if (configuration_->is_offered_remote(_service, _instance)) {
@@ -315,7 +344,7 @@ void routing_manager_impl::stop_offer_service(client_t _client, service_t _servi
     std::shared_ptr<serviceinfo> its_info = find_service(_service, _instance, _major);
     if (its_info && its_info->is_local()) {
         {
-            std::scoped_lock its_lock(pending_sd_offers_mutex_);
+            std::scoped_lock its_lock_pending_sd_offers(pending_sd_offers_mutex_);
             versioned_service_instance_t key{_service, _instance, _major};
             if (pending_sd_offers_.erase(key) != 0) {
                 VSOMEIP_INFO_P << "Removed service [" << key << "] from pending_sd_offers[" << pending_sd_offers_.size() << "]";
@@ -326,7 +355,7 @@ void routing_manager_impl::stop_offer_service(client_t _client, service_t _servi
         VSOMEIP_INFO << "STOP OFFER(" << hex4(_client) << "): [" << hex4(_service) << "." << hex4(_instance) << ":" << int(_major) << "."
                      << _minor << "] (" << std::boolalpha << true << ")";
 
-        remove_pending_requests(pending_request_removal_type_e::OFFERING_ONLY, _client, _service, _instance);
+        stub_->remove_pending_requests(pending_request_removal_type_e::OFFERING_ONLY, _client, _service, _instance);
     } else {
         VSOMEIP_ERROR_P << "Client " << get_client_info(_client) << " tried to stop-offer " << (its_info ? "remote" : "non-existent")
                         << " service [" << hex4(_service) << "." << hex4(_instance) << ":" << int(_major) << "." << _minor << "]";
@@ -410,7 +439,7 @@ void routing_manager_impl::release_service(client_t _client, versioned_service_i
         return;
     }
 
-    remove_pending_requests(pending_request_removal_type_e::REQUESTING_ONLY, _client, _service.service, _service.instance);
+    stub_->remove_pending_requests(pending_request_removal_type_e::REQUESTING_ONLY, _client, _service.service, _service.instance);
     // A client releasing a concrete major only ever affects that one major's bookkeeping -- the
     // loop below runs exactly once for it, unchanged from before this was a loop. A client
     // releasing ANY_MAJOR, however, could have been counted as a requester of ANY currently-known
@@ -2696,191 +2725,6 @@ void routing_manager_impl::restart_network_state_log_timer() {
     }
 }
 
-bool routing_manager_impl::handle_local_offer_service(client_t _client, service_t _service, instance_t _instance, major_version_t _major,
-                                                      minor_version_t _minor) {
-    {
-        std::scoped_lock its_lock{services_state_mutex_};
-        if (auto const prior_entry = local_services_table_.find_entry(_service, _instance, _major); prior_entry) {
-            auto const& [its_service, its_instance, its_stored_major, its_stored_minor, its_stored_client] = *prior_entry;
-
-            if (its_stored_minor == _minor && its_stored_client == _client) {
-                VSOMEIP_ERROR_P << "Application " << get_client_info(_client) << " is offering: [" << hex4(_service) << "."
-                                << hex4(_instance) << "." << static_cast<uint32_t>(_major) << "." << _minor
-                                << "] offered previously by itself.";
-                return false;
-            } else if (its_stored_minor == _minor && its_stored_client != _client) {
-                // check if previous offering application is still alive
-                bool already_pinged(false);
-                {
-                    if (auto found_pending = pending_offers_.find({_service, _instance, _major}); found_pending != pending_offers_.end()) {
-                        if (std::get<1>(found_pending->second) == _client) {
-                            already_pinged = true;
-                        } else {
-                            VSOMEIP_ERROR_P << "Rejecting service registration. Application " << get_client_info(_client)
-                                            << " is trying to offer [" << hex4(_service) << "." << hex4(_instance) << "."
-                                            << static_cast<uint32_t>(_major) << "." << _minor << "] current pending offer by application "
-                                            << get_client_info(its_stored_client) << ": [" << hex4(_service) << "." << hex4(_instance)
-                                            << "." << static_cast<uint32_t>(its_stored_major) << "." << its_stored_minor << "]";
-                            return false;
-                        }
-                    }
-                }
-                if (!already_pinged) {
-                    // find out endpoint of previously offering application
-                    if (auto its_old_endpoint = find_routing_endpoint(its_stored_client); its_old_endpoint) {
-                        if (stub_->send_ping(its_stored_client)) {
-                            pending_offers_[{_service, _instance, _major}] = std::make_tuple(_minor, _client, its_stored_client);
-                            VSOMEIP_WARNING << "OFFER(" << hex4(_client) << "): [" << hex4(_service) << "." << hex4(_instance) << ":"
-                                            << int(_major) << "." << _minor
-                                            << "] is now pending. Waiting for pong from application: " << hex4(its_stored_client);
-                            return false;
-                        }
-                    }
-                } else {
-                    VSOMEIP_INFO_P << "(" << hex4(_client) << "): [" << hex4(_service) << "." << hex4(_instance) << ":" << int(_major)
-                                   << "." << _minor << "] client already pinged!";
-                    return false;
-                }
-            } else {
-                VSOMEIP_ERROR_P << "Rejecting service registration. Application " << get_client_info(_client) << " is trying to offer ["
-                                << hex4(_service) << "." << hex4(_instance) << "." << static_cast<uint32_t>(_major) << "." << _minor
-                                << "] offered previously by application " << get_client_info(its_stored_client) << ": [" << hex4(_service)
-                                << "." << hex4(_instance) << "." << static_cast<uint32_t>(its_stored_major) << "." << its_stored_minor
-                                << "]";
-                return false;
-            }
-        }
-
-        // check if the same service instance is already offered remotely
-        if (offer_service_base(_client, _service, _instance, _major, _minor)) {
-            local_services_table_.add(_service, _instance, _major, _minor, _client);
-        } else {
-            std::string its_remote{"unknown"};
-            if (auto its_remote_info = find_service(_service, _instance, _major); its_remote_info) {
-                boost::asio::ip::address its_address;
-                uint16_t its_port{0};
-                if (auto its_tcp = std::dynamic_pointer_cast<tcp_client_endpoint_impl>(its_remote_info->get_endpoint(true));
-                    its_tcp && its_tcp->get_remote_address(its_address)) {
-                    its_port = its_tcp->get_remote_port();
-                } else if (auto its_udp = std::dynamic_pointer_cast<udp_client_endpoint_impl>(its_remote_info->get_endpoint(false));
-                           its_udp && its_udp->get_remote_address(its_address)) {
-                    its_port = its_udp->get_remote_port();
-                }
-                if (!its_address.is_unspecified()) {
-                    its_remote = its_address.to_string() + ":" + std::to_string(its_port);
-                }
-            }
-            VSOMEIP_ERROR_P << "Rejecting service registration. Application " << get_client_info(_client) << " is trying to offer ["
-                            << hex4(_service) << "." << hex4(_instance) << "." << static_cast<uint32_t>(_major) << "." << _minor
-                            << "] already offered remotely by " << its_remote;
-            return false;
-        }
-    }
-    return true;
-}
-
-bool routing_manager_impl::handle_service_rerequest(client_t _client, service_t _service, instance_t _instance, major_version_t _major) {
-
-    bool already_pinged = false;
-    client_t offering_client{VSOMEIP_CLIENT_UNSET};
-
-    {
-        std::scoped_lock its_lock{services_state_mutex_};
-        offering_client = find_local_provider(_service, _instance, _major, its_lock);
-
-        // Service is not being offered -> process the request anyway
-        if (offering_client == VSOMEIP_CLIENT_UNSET) {
-            return true;
-        }
-
-        auto its_key = versioned_service_instance_t{_service, _instance, _major};
-        if (auto found_pending = pending_requests_.find(its_key); found_pending != pending_requests_.end()) {
-            auto& [pending_offering_client, requesting_clients] = found_pending->second;
-
-            if (pending_offering_client == offering_client) {
-                already_pinged = true;
-                requesting_clients.insert(_client);
-            } else {
-                VSOMEIP_WARNING_P << "Offering client mismatch, currently offering client 0x" << hex4(offering_client)
-                                  << " previously pinged client 0x" << hex4(pending_offering_client);
-            }
-        }
-
-        if (!already_pinged) {
-            // find out endpoint of previously offering application
-            auto its_old_endpoint = find_routing_endpoint(offering_client);
-            if (its_old_endpoint) {
-                if (stub_->send_ping(offering_client)) {
-                    // Add to pending requests
-                    pending_requests_[its_key] = std::pair(offering_client, std::set<client_t>{_client});
-                    VSOMEIP_WARNING << "REQUEST(" << hex4(_client) << "): [" << hex4(_service) << "." << hex4(_instance) << "."
-                                    << static_cast<int>(_major) << "] pending.";
-                    return false;
-                }
-            }
-        } else {
-            VSOMEIP_INFO_P << "Offering client: " << hex4(offering_client) << " already pinged for service: [" << hex4(_service) << "."
-                           << hex4(_instance) << "]";
-            return false;
-        }
-    }
-
-    return true;
-}
-
-void routing_manager_impl::on_pong(client_t _client) {
-    std::vector<std::pair<versioned_service_instance_t, std::set<client_t>>> requests_to_process;
-    {
-        std::scoped_lock its_lock{services_state_mutex_};
-        std::erase_if(pending_offers_, [this, _client](const auto& service_iter) {
-            auto [minor, new_client, old_client] = service_iter.second;
-            if (old_client == _client) {
-                // received pong from an application were another application wants
-                // to offer its service, delete the other applications offer as
-                // the current offering application is still alive
-                VSOMEIP_ERROR << "OFFER(client " << get_client_info(new_client) << "): [" << service_iter.first << "." << minor
-                              << "] was rejected as application " << get_client_info(_client) << " is still alive";
-                return true;
-            }
-            return false;
-        });
-
-        for (auto iter = pending_requests_.begin(); iter != pending_requests_.end();) {
-            const auto& its_key = iter->first;
-            auto& [offering_client, requesting_clients] = iter->second;
-
-            if (offering_client == _client) {
-                // Received pong from an application where another application wants to request its service. Defer request processing until
-                // after pending_commands_mutex_ is released to keep lock ordering consistent with request/release paths.
-                requests_to_process.emplace_back(its_key, std::move(requesting_clients));
-                iter = pending_requests_.erase(iter);
-            } else {
-                ++iter;
-            }
-        }
-    }
-
-    // The requests_to_process is a local stack copy extracted under lock.
-    // Only this thread can access it, and no other thread can obtain a reference to it.
-    // This defers processing outside the critical section to maintain lock ordering.
-    for (const auto& [key, requesting_clients] : requests_to_process) {
-        auto [service_id, instance_id, major] = key;
-        protocol::service its_request(service_id, instance_id, major, ANY_MINOR);
-        std::set<protocol::service> requests;
-        requests.insert(its_request);
-
-        for (auto client_id : requesting_clients) {
-            request_service(client_id, service_id, instance_id, major, ANY_MINOR);
-            if (configuration_->is_security_enabled()) {
-                stub_->handle_credentials(client_id, requests);
-            }
-            stub_->handle_requests(client_id, requests);
-            VSOMEIP_INFO << "REQUEST(" << hex4(client_id) << "): [" << hex4(service_id) << "." << hex4(instance_id) << "."
-                         << static_cast<int>(major) << "] processed";
-        }
-    }
-}
-
 void routing_manager_impl::register_client_error_handler(client_t _client, const std::shared_ptr<local_endpoint>& _endpoint) {
     _endpoint->register_cleanup_handler([weak_self = weak_from_this(), _client](bool) {
         if (auto self = weak_self.lock(); self) {
@@ -2900,28 +2744,8 @@ void routing_manager_impl::cleanup_client(client_t _client) {
         stub_->deregister_client(_client);
     }
 
-    std::forward_list<std::tuple<client_t, service_t, instance_t, major_version_t, minor_version_t>> its_offers;
-    {
-        std::scoped_lock its_lock{services_state_mutex_};
-        remove_pending_requests_unlocked(pending_request_removal_type_e::BOTH, _client);
-        if (pending_offers_.size() == 0) {
-            return;
-        }
-
-        std::erase_if(pending_offers_, [&its_offers, _client](const auto& pending_offer) {
-            const auto& [key, offer_info] = pending_offer;
-            const auto& [minor, new_client, old_client] = offer_info;
-            const auto& [its_service, its_instance, major] = key;
-            if (old_client == _client) {
-                VSOMEIP_WARNING << "OFFER(" << hex4(new_client) << "): [" << key << "." << minor
-                                << "] is not pending anymore as application: " << hex4(old_client) << " is dead. Offering again!";
-                its_offers.push_front(std::make_tuple(new_client, its_service, its_instance, major, minor));
-                return true;
-            }
-            return false;
-        });
-    }
-    for (const auto& [client, service, instance, major, minor] : its_offers) {
+    auto its_pending_offers_to_execute = stub_->cleanup_pending_entries_for_client(_client);
+    for (const auto& [client, service, instance, major, minor] : its_pending_offers_to_execute) {
         offer_service(client, service, instance, major, minor);
     }
 }
@@ -3991,60 +3815,6 @@ void routing_manager_impl::remove_subscriptions(port_t _local_port, const boost:
 
 std::shared_ptr<local_endpoint> routing_manager_impl::find_routing_endpoint(client_t _client) const {
     return ep_mgr_impl_->find_routing_endpoint(_client);
-}
-
-void routing_manager_impl::remove_pending_requests(pending_request_removal_type_e _removal_type, client_t _client, service_t _service,
-                                                   instance_t _instance) {
-    std::scoped_lock its_lock{services_state_mutex_};
-    remove_pending_requests_unlocked(_removal_type, _client, _service, _instance);
-}
-
-void routing_manager_impl::remove_pending_requests_unlocked(pending_request_removal_type_e _removal_type, client_t _client,
-                                                            service_t _service, instance_t _instance) {
-    // TODO major version - single app offering (if app stops offering v2, but not v1 it would be wrongfully removed here)
-    bool _remove_offering =
-            (_removal_type == pending_request_removal_type_e::OFFERING_ONLY || _removal_type == pending_request_removal_type_e::BOTH);
-    bool _remove_requesting =
-            (_removal_type == pending_request_removal_type_e::REQUESTING_ONLY || _removal_type == pending_request_removal_type_e::BOTH);
-
-    for (auto iter = pending_requests_.begin(); iter != pending_requests_.end();) {
-        const auto& its_key = iter->first;
-        auto its_service = its_key.service;
-        auto its_instance = its_key.instance;
-
-        // Skip if we're filtering by service and this isn't the one
-        if (_service != ANY_SERVICE && its_service != _service) {
-            ++iter;
-            continue;
-        }
-
-        // Skip if we're filtering by instance and this isn't the one
-        if (_instance != ANY_INSTANCE && its_instance != _instance) {
-            ++iter;
-            continue;
-        }
-
-        auto& [offering_client, requesting_clients] = iter->second;
-
-        bool should_erase = false;
-
-        // Check if the client is the offering client and we should remove it
-        if (_remove_offering && offering_client == _client) {
-            // Remove the entire entry since the offering client is gone
-            should_erase = true;
-        } else if (_remove_requesting && requesting_clients.erase(_client)) {
-            // If no more requesting clients, remove the entry
-            if (requesting_clients.empty()) {
-                should_erase = true;
-            }
-        }
-
-        if (should_erase) {
-            iter = pending_requests_.erase(iter);
-        } else {
-            ++iter;
-        }
-    }
 }
 
 bool routing_manager_impl::send_event(client_t _client, std::shared_ptr<message> _message, bool _force) {

@@ -877,6 +877,46 @@ TEST_F(test_client_lifecycle, reoffer_after_stop_fires_available) {
     })) << client_->availability_record_;
 }
 
+TEST_F(test_client_lifecycle, reoffer_after_stop_offer_with_mismatched_minor_is_accepted) {
+    /**
+     * 1. offer service with specified minor 5
+     * 2. stop_offer service with DEFAULT_MINOR (stop_offer_service() defaults to), ie. != 5.
+     *    This *must not* result in a stale entry in the router
+     * 3. re-offer service with minor 5 is accepted and triggers an availability callback
+     * A handler registered for minor 5 must see every transition, too (it is only called for
+     * routing info carrying a minor >= 5).
+     **/
+    service_instance const offered{.service_ = 0x3346, .instance_ = 0x1, .major_ = 1, .minor_ = 5};
+    service_instance const mismatched_minor{.service_ = 0x3346, .instance_ = 0x1, .major_ = 1, .minor_ = vsomeip::DEFAULT_MINOR};
+    std::vector<service_availability> const expected_availabilities = {
+            service_availability::available(offered),
+            service_availability::unavailable(offered),
+            service_availability::available(offered),
+            service_availability::unavailable(offered),
+    };
+
+    start_apps();
+    client_->register_availability_bool_handler(offered);
+    client_->request_service(offered);
+    server_->offer(offered);
+    ASSERT_TRUE(client_->availability_record_.wait_for_last(service_availability::available(offered))) << client_->availability_record_;
+    ASSERT_TRUE(client_->bool_availability_record_.wait_for_last(service_state{offered, true})) << client_->bool_availability_record_;
+
+    server_->stop_offer(mismatched_minor);
+    ASSERT_TRUE(client_->availability_record_.wait_for_last(service_availability::unavailable(offered))) << client_->availability_record_;
+    ASSERT_TRUE(client_->bool_availability_record_.wait_for_last(service_state{offered, false})) << client_->bool_availability_record_;
+
+    server_->offer(offered);
+    ASSERT_TRUE(client_->availability_record_.wait_for_last(service_availability::available(offered))) << client_->availability_record_;
+    ASSERT_TRUE(client_->bool_availability_record_.wait_for_last(service_state{offered, true})) << client_->bool_availability_record_;
+
+    server_->stop_offer(offered);
+    EXPECT_TRUE(client_->availability_record_.wait_for([&expected_availabilities](const auto& record) {
+        return record == expected_availabilities;
+    })) << client_->availability_record_;
+    EXPECT_TRUE(client_->bool_availability_record_.wait_for_last(service_state{offered, false})) << client_->bool_availability_record_;
+}
+
 TEST_F(test_client_lifecycle, service_re_request_does_not_block_new_request) {
     /**
      * 0. router, server and client are started
