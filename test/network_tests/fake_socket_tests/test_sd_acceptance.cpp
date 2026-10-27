@@ -160,6 +160,8 @@ TEST_F(test_sd_acceptance, expire_remote_subscription) {
 }
 
 TEST_F(test_sd_acceptance, expiration_interleaved_with_offers) {
+
+
     // An SD acceptance expiration racing with offer processing / re-subscription could leave the service
     // half-registered, so the next toggle would not expire it. Every toggle must expire and then recover.
     // Fast re-offers to interleave expirations with offer processing.
