@@ -1,0 +1,644 @@
+# clang-tidy configuration for vsomeip
+#
+# Project-specific customizations are appended at the end of the respective sections, following
+# the "Project customizations follow" markers.
+#
+# Note: The list of checks is a YAML block scalar, so it cannot contain YAML comments. Instead,
+#       comments are added as separate list entries starting with '#'. clang-tidy treats them as
+#       globs that never match any check. Such comments must not contain commas, and a check
+#       followed by a comment on the same line must be terminated by a comma (otherwise check
+#       and comment form a single glob, i.e. the check is silently ignored).
+
+Checks: |-
+  -*,
+  bugprone-assert-side-effect,
+  bugprone-bad-signal-to-kill-thread,
+  bugprone-bool-pointer-implicit-conversion,
+  bugprone-chained-comparison,
+  bugprone-copy-constructor-init,
+  bugprone-dangling-handle,
+  bugprone-dynamic-static-initializers,
+  bugprone-exception-escape,
+  bugprone-fold-init-type,
+  bugprone-forward-declaration-namespace,
+  bugprone-forwarding-reference-overload,
+  bugprone-implicit-widening-of-multiplication-result,
+  bugprone-inaccurate-erase,
+  bugprone-incorrect-roundings,
+  bugprone-infinite-loop,
+  bugprone-integer-division,
+  bugprone-lambda-function-name,
+  bugprone-macro-parentheses,
+  bugprone-macro-repeated-side-effects,
+  bugprone-misplaced-operator-in-strlen-in-alloc,
+  bugprone-misplaced-pointer-arithmetic-in-alloc,
+  bugprone-misplaced-widening-cast,
+  bugprone-move-forwarding-reference,
+  bugprone-multiple-statement-macro,
+  bugprone-narrowing-conversions,
+  bugprone-no-escape,
+  bugprone-not-null-terminated-result,
+  bugprone-parent-virtual-call,
+  bugprone-posix-return,
+  bugprone-redundant-branch-condition,
+  bugprone-reserved-identifier,
+  bugprone-return-const-ref-from-parameter,
+  bugprone-signal-handler,
+  bugprone-signed-char-misuse,
+  bugprone-sizeof-container,
+  bugprone-sizeof-expression,
+  bugprone-spuriously-wake-up-functions,
+  bugprone-string-constructor,
+  bugprone-string-integer-assignment,
+  bugprone-string-literal-with-embedded-nul,
+  bugprone-stringview-nullptr,
+  bugprone-suspicious-enum-usage,
+  bugprone-suspicious-include,
+  bugprone-suspicious-memory-comparison,
+  bugprone-suspicious-memset-usage,
+  bugprone-suspicious-missing-comma,
+  bugprone-suspicious-semicolon,
+  bugprone-suspicious-string-compare,
+  bugprone-swapped-arguments,
+  bugprone-switch-missing-default-case,
+  bugprone-terminating-continue,
+  bugprone-throw-keyword-missing,
+  bugprone-too-small-loop-variable,
+  bugprone-undefined-memory-manipulation,
+  bugprone-undelegated-constructor,
+  bugprone-unhandled-self-assignment,
+  bugprone-unused-raii,
+  bugprone-unused-return-value,
+  bugprone-use-after-move,
+  bugprone-virtual-near-miss,
+  cert-con36-c,
+  cert-con54-cpp,
+  cert-dcl03-c,
+  cert-dcl16-c,
+  cert-dcl21-cpp,
+  cert-dcl37-c,
+  cert-dcl50-cpp,
+  cert-dcl51-cpp,
+  cert-dcl54-cpp,
+  cert-dcl58-cpp,
+  cert-dcl59-cpp,
+  cert-env33-c,
+  cert-err09-cpp,
+  cert-err33-c,
+  cert-err34-c,
+  cert-err52-cpp,
+  cert-err58-cpp,
+  cert-err60-cpp,
+  cert-err61-cpp,
+  cert-exp42-c,
+  cert-fio38-c,
+  cert-flp30-c,
+  cert-flp37-c,
+  cert-mem57-cpp,
+  cert-msc30-c,
+  cert-msc32-c,
+  cert-msc50-cpp,
+  cert-msc51-cpp,
+  cert-msc54-cpp,
+  cert-oop11-cpp,
+  cert-oop54-cpp,
+  cert-oop57-cpp,
+  cert-oop58-cpp,
+  cert-pos44-c,
+  cert-pos47-c,
+  cert-sig30-c,
+  cert-str34-c,
+  clang-analyzer-alpha.security.ArrayBoundV2,
+  clang-analyzer-apiModeling.StdCLibraryFunctions,
+  clang-analyzer-core,
+  clang-analyzer-core.BitwiseShift,
+  clang-analyzer-core.BuiltinFunctions,
+  clang-analyzer-core.CallAndMessage,
+  clang-analyzer-core.CallAndMessageModeling,
+  clang-analyzer-core.DivideZero,
+  clang-analyzer-core.DynamicTypePropagation,
+  clang-analyzer-core.NoReturnFunctions,
+  clang-analyzer-core.NonNullParamChecker,
+  clang-analyzer-core.NonnilStringConstants,
+  clang-analyzer-core.NullDereference,
+  clang-analyzer-core.UndefinedBinaryOperatorResult,
+  clang-analyzer-core.VLASize,
+  clang-analyzer-core.builtin.BuiltinFunctions,
+  clang-analyzer-core.builtin.NoReturnFunctions,
+  clang-analyzer-core.uninitialized.ArraySubscript,
+  clang-analyzer-core.uninitialized.Assign,
+  clang-analyzer-core.uninitialized.Branch,
+  clang-analyzer-core.uninitialized.CapturedBlockVariable,
+  clang-analyzer-core.uninitialized.UndefReturn,
+  clang-analyzer-cplusplus.InnerPointer,
+  clang-analyzer-cplusplus.Move,
+  clang-analyzer-cplusplus.NewDelete,
+  clang-analyzer-cplusplus.NewDeleteLeaks,
+  clang-analyzer-cplusplus.PlacementNew,
+  clang-analyzer-cplusplus.SelfAssignment,
+  clang-analyzer-cplusplus.VirtualCallModeling,
+  clang-analyzer-deadcode.DeadStores,
+  clang-analyzer-optin.cplusplus.UninitializedObject,
+  clang-analyzer-optin.cplusplus.VirtualCall,
+  clang-analyzer-optin.performance.Padding,
+  clang-analyzer-optin.portability.UnixAPI,
+  clang-analyzer-security.FloatLoopCounter,
+  clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  clang-analyzer-security.insecureAPI.SecuritySyntaxChecker,
+  clang-analyzer-security.insecureAPI.UncheckedReturn,
+  clang-analyzer-security.insecureAPI.bcmp,
+  clang-analyzer-security.insecureAPI.bcopy,
+  clang-analyzer-security.insecureAPI.bzero,
+  clang-analyzer-security.insecureAPI.getpw,
+  clang-analyzer-security.insecureAPI.gets,
+  clang-analyzer-security.insecureAPI.mkstemp,
+  clang-analyzer-security.insecureAPI.mktemp,
+  clang-analyzer-security.insecureAPI.rand,
+  clang-analyzer-security.insecureAPI.strcpy,
+  clang-analyzer-security.insecureAPI.vfork,
+  clang-analyzer-unix.API,
+  clang-analyzer-unix.DynamicMemoryModeling,
+  clang-analyzer-unix.Malloc,
+  clang-analyzer-unix.MallocSizeof,
+  clang-analyzer-unix.MismatchedDeallocator,
+  clang-analyzer-unix.Vfork,
+  clang-analyzer-unix.cstring.BadSizeArg,
+  clang-analyzer-unix.cstring.CStringModeling,
+  clang-analyzer-unix.cstring.NullArg,
+  clang-analyzer-valist.CopyToSelf,
+  clang-analyzer-valist.Uninitialized,
+  clang-analyzer-valist.Unterminated,
+  clang-analyzer-valist.ValistBase,
+  concurrency-mt-unsafe,
+  concurrency-thread-canceltype-asynchronous,
+  cppcoreguidelines-avoid-c-arrays,
+  cppcoreguidelines-avoid-goto,
+  cppcoreguidelines-avoid-magic-numbers,
+  cppcoreguidelines-avoid-non-const-global-variables,
+  cppcoreguidelines-c-copy-assignment-signature,
+  cppcoreguidelines-explicit-virtual-functions,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-interfaces-global-init,
+  cppcoreguidelines-macro-to-enum,
+  cppcoreguidelines-macro-usage,
+  cppcoreguidelines-narrowing-conversions,
+  cppcoreguidelines-no-malloc,
+  cppcoreguidelines-non-private-member-variables-in-classes,
+  cppcoreguidelines-prefer-member-initializer,
+  cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  cppcoreguidelines-pro-type-const-cast,
+  cppcoreguidelines-pro-type-cstyle-cast,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-pro-type-reinterpret-cast,
+  cppcoreguidelines-pro-type-static-cast-downcast,
+  cppcoreguidelines-pro-type-union-access,
+  cppcoreguidelines-pro-type-vararg,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-special-member-functions,
+  cppcoreguidelines-virtual-class-destructor,
+  fuchsia-multiple-inheritance,
+  google-build-explicit-make-pair,
+  google-build-namespaces,
+  google-default-arguments,
+  google-explicit-constructor,
+  google-global-names-in-headers,
+  google-readability-braces-around-statements,
+  google-readability-casting,
+  google-readability-function-size,
+  google-readability-namespace-comments,
+  google-readability-todo,
+  google-runtime-int,
+  google-runtime-operator,
+  hicpp-avoid-c-arrays,
+  hicpp-avoid-goto,
+  hicpp-braces-around-statements,
+  hicpp-deprecated-headers,
+  hicpp-exception-baseclass,
+  hicpp-explicit-conversions,
+  hicpp-function-size,
+  hicpp-invalid-access-moved,
+  hicpp-member-init,
+  hicpp-move-const-arg,
+  hicpp-multiway-paths-covered,
+  hicpp-named-parameter,
+  hicpp-new-delete-operators,
+  hicpp-no-array-decay,
+  hicpp-no-assembler,
+  hicpp-no-malloc,
+  hicpp-noexcept-move,
+  hicpp-signed-bitwise,
+  hicpp-special-member-functions,
+  hicpp-static-assert,
+  hicpp-undelegated-constructor,
+  hicpp-uppercase-literal-suffix,
+  hicpp-use-auto,
+  hicpp-use-emplace,
+  hicpp-use-equals-default,
+  hicpp-use-equals-delete,
+  hicpp-use-noexcept,
+  hicpp-use-nullptr,
+  hicpp-use-override,
+  hicpp-vararg,
+  llvm-namespace-comment,
+  misc-const-correctness,
+  misc-definitions-in-headers,
+  misc-misleading-bidirectional,
+  misc-misleading-identifier,
+  misc-misplaced-const,
+  misc-new-delete-overloads,
+  misc-non-copyable-objects,
+  misc-non-private-member-variables-in-classes,
+  misc-redundant-expression,
+  misc-static-assert,
+  misc-throw-by-value-catch-by-reference,
+  misc-unconventional-assign-operator,
+  misc-uniqueptr-reset-release,
+  misc-unused-alias-decls,
+  misc-unused-parameters,
+  misc-unused-using-decls,
+  misc-use-internal-linkage,
+  modernize-avoid-c-arrays,
+  modernize-deprecated-headers,
+  modernize-deprecated-ios-base-aliases,
+  modernize-loop-convert,
+  modernize-macro-to-enum,
+  modernize-make-shared,
+  modernize-make-unique,
+  modernize-pass-by-value,
+  modernize-raw-string-literal,
+  modernize-redundant-void-arg,
+  modernize-replace-auto-ptr,
+  modernize-replace-disallow-copy-and-assign-macro,
+  modernize-replace-random-shuffle,
+  modernize-return-braced-init-list,
+  modernize-shrink-to-fit,
+  modernize-unary-static-assert,
+  modernize-use-auto,
+  modernize-use-bool-literals,
+  modernize-use-default-member-init,
+  modernize-use-emplace,
+  modernize-use-equals-default,
+  modernize-use-equals-delete,
+  modernize-use-nodiscard,
+  modernize-use-noexcept,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-uncaught-exceptions,
+  modernize-use-using,
+  performance-faster-string-find,
+  performance-for-range-copy,
+  performance-implicit-conversion-in-loop,
+  performance-inefficient-algorithm,
+  performance-inefficient-string-concatenation,
+  performance-inefficient-vector-operation,
+  performance-move-const-arg,
+  performance-move-constructor-init,
+  performance-no-int-to-ptr,
+  performance-noexcept-move-constructor,
+  performance-type-promotion-in-math-fn,
+  performance-unnecessary-copy-initialization,
+  performance-unnecessary-value-param,
+  readability-braces-around-statements,
+  readability-const-return-type,
+  readability-container-contains,
+  readability-container-data-pointer,
+  readability-container-size-empty,
+  readability-convert-member-functions-to-static,
+  readability-delete-null-pointer,
+  readability-duplicate-include,
+  readability-else-after-return,
+  readability-enum-initial-value,
+  readability-function-size,
+  readability-implicit-bool-conversion,
+  readability-inconsistent-declaration-parameter-name,
+  readability-isolate-declaration,
+  readability-magic-numbers,
+  readability-make-member-function-const,
+  readability-math-missing-parentheses,
+  readability-misplaced-array-index,
+  readability-named-parameter,
+  readability-non-const-parameter,
+  readability-redundant-control-flow,
+  readability-redundant-declaration,
+  readability-redundant-function-ptr-dereference,
+  readability-redundant-preprocessor,
+  readability-redundant-smartptr-get,
+  readability-redundant-string-cstr,
+  readability-redundant-string-init,
+  readability-simplify-subscript-expr,
+  readability-static-accessed-through-instance,
+  readability-static-definition-in-anonymous-namespace,
+  readability-string-compare,
+  readability-uniqueptr-delete-release,
+  readability-uppercase-literal-suffix,
+  # Project customizations follow,
+  # =============================,
+  #
+  ### Alias cleanup ###
+  #
+  # Many checks are available under several names (aliases). Enabling more than one name runs the
+  # same check repeatedly and reports each finding multiple times. Only the canonical name is kept.
+  #
+  # The cert-* and hicpp-* groups consist almost entirely of aliases. Rather than listing every
+  # single one of them both groups are disabled as a whole and the checks that are genuinely
+  # unique (and enabled above) are re-enabled individually. Some of them are disabled again
+  # further below.
+  -cert-*,
+  -hicpp-*,
+  cert-dcl50-cpp,               # Do not define C-style variadic functions
+  cert-dcl58-cpp,               # Do not modify the 'std' namespace
+  cert-env33-c,                 # Do not call system()
+  cert-err33-c,                 # Check return values of C library functions (a configured bugprone-unused-return-value)
+  cert-err34-c,                 # String-to-number conversions that cannot report errors e.g. atoi()
+  cert-err52-cpp,               # Do not use setjmp()/longjmp()
+  cert-err58-cpp,               # Exceptions thrown during static initialization
+  cert-err60-cpp,               # Exception types must be nothrow copy constructible
+  cert-flp30-c,                 # Do not use floating-point loop counters
+  cert-mem57-cpp,               # Do not use the default operator new for over-aligned types
+  cert-msc50-cpp,               # std::rand() is not sufficiently random
+  cert-msc51-cpp,               # Do not seed a pseudo-random generator predictably
+  cert-oop57-cpp,               # Prefer assignment and comparison over memcpy()/memcmp() on objects
+  cert-oop58-cpp,               # Copy operations must not mutate the source object
+  hicpp-exception-baseclass,    # Thrown exceptions must derive from std::exception
+  hicpp-multiway-paths-covered, # Branches must cover all cases
+  hicpp-no-assembler,           # Do not use inline assembly
+  hicpp-signed-bitwise,         # Bitwise operations on signed types
+  #
+  # Aliases in the remaining groups. The canonical name (as of clang-tidy 19) is given in brackets.
+  -bugprone-narrowing-conversions,                            # [cppcoreguidelines-narrowing-conversions] which is configured below
+  -cppcoreguidelines-avoid-c-arrays,                          # [modernize-avoid-c-arrays]
+  -cppcoreguidelines-avoid-magic-numbers,                     # [readability-magic-numbers]
+  -cppcoreguidelines-c-copy-assignment-signature,             # [misc-unconventional-assign-operator]
+  -cppcoreguidelines-explicit-virtual-functions,              # [modernize-use-override]
+  -cppcoreguidelines-macro-to-enum,                           # [modernize-macro-to-enum]
+  -cppcoreguidelines-non-private-member-variables-in-classes, # [misc-non-private-member-variables-in-classes]
+  -google-readability-braces-around-statements,               # [readability-braces-around-statements]
+  -google-readability-function-size,                          # [readability-function-size]
+  -google-readability-namespace-comments,                     # [llvm-namespace-comment]
+  #
+  ### Permanently disabled checks ###
+  #
+  # Checks that we do not plan to use in the codebase, with a reasoning as for why.
+  # They are listed here to document the decision and to avoid CI failures due to these checks.
+  -fuchsia-multiple-inheritance,                        # Multiple inheritance is a legitimate pattern
+  -hicpp-signed-bitwise,                                # Too strict, triggers e.g. for '1 << 5' or C-style flags
+  -modernize-use-nodiscard,                             # Too strict, triggers for many functions for not much benefit
+  -modernize-replace-auto-ptr,                          # std::auto_ptr was removed in C++17
+  -modernize-replace-random-shuffle,                    # std::random_shuffle was removed in C++17
+  -readability-function-size,                           # Matter of taste and code review, not of static analysis
+  -readability-magic-numbers,                           # This would introduce too many constants just because
+  -readability-named-parameter,                         # Adds useless noise
+  #
+  ### Temporarily disabled checks ###
+  #
+  # Checks with findings in the existing codebase as of the introduction of this configuration.
+  # They are disabled so that CI passes and the checks need to be worked through incrementally:
+  # Fix the findings (or suppress justified ones with NOLINT) and re-enable the check. Or decide
+  # that the check does not suit vsomeip and move it to a section of permanently disabled checks
+  # along with the reason. The numbers are unique findings in the whole codebase incl. tests.
+  -bugprone-bad-signal-to-kill-thread,                  # TODO: 1 finding in 1 file
+  -bugprone-copy-constructor-init,                      # TODO: 1 finding in 1 file
+  -bugprone-exception-escape,                           # TODO: 1 finding in 1 file
+  -bugprone-forward-declaration-namespace,              # TODO: 48 findings in 26 files
+  -bugprone-forwarding-reference-overload,              # TODO: 2 findings in 2 files
+  -bugprone-implicit-widening-of-multiplication-result, # TODO: 25 findings in 25 files
+  -bugprone-lambda-function-name,                       # TODO: 29 findings in 5 files
+  -bugprone-macro-parentheses,                          # TODO: 4 findings in 2 files
+  -bugprone-move-forwarding-reference,                  # TODO: 2 findings in 2 files
+  -bugprone-parent-virtual-call,                        # TODO: 4 findings in 2 files
+  -bugprone-redundant-branch-condition,                 # TODO: 1 finding in 1 file
+  -bugprone-reserved-identifier,                        # TODO: 57 findings in 13 files
+  -bugprone-string-constructor,                         # TODO: 1 finding in 1 file
+  -bugprone-string-integer-assignment,                  # TODO: 2 findings in 1 file
+  -bugprone-string-literal-with-embedded-nul,           # TODO: 1 finding in 1 file
+  -bugprone-suspicious-include,                         # TODO: 6 findings in 2 files
+  -bugprone-too-small-loop-variable,                    # TODO: 2 findings in 1 file
+  -bugprone-unused-return-value,                        # TODO: 203 findings in 16 files
+  -cert-env33-c,                                        # TODO: 10 findings in 2 files
+  -cert-err33-c,                                        # TODO: 226 findings in 26 files
+  -cert-err34-c,                                        # TODO: 7 findings in 6 files
+  -cert-err58-cpp,                                      # TODO: 130 findings in 46 files
+  -cert-msc50-cpp,                                      # TODO: 2 findings in 2 files
+  -cert-msc51-cpp,                                      # TODO: 3 findings in 3 files
+  -clang-analyzer-cplusplus.NewDeleteLeaks,             # TODO: 4 findings in 2 files
+  -clang-analyzer-deadcode.DeadStores,                  # TODO: 1 finding in 1 file
+  -clang-analyzer-optin.performance.Padding,            # TODO: 1 finding in 1 file
+  -concurrency-mt-unsafe,                               # TODO: 113 findings in 49 files
+  -cppcoreguidelines-avoid-non-const-global-variables,  # TODO: 226 findings in 76 files
+  -cppcoreguidelines-init-variables,                    # TODO: 175 findings in 46 files
+  -cppcoreguidelines-macro-usage,                       # TODO: 526 findings in 122 files
+  -cppcoreguidelines-prefer-member-initializer,         # TODO: 40 findings in 13 files
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay, # TODO: 136 findings in 35 files
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,     # TODO: 1365 findings in 229 files
+  -cppcoreguidelines-pro-type-const-cast,               # TODO: 9 findings in 3 files
+  -cppcoreguidelines-pro-type-cstyle-cast,              # TODO: 4 findings in 1 file
+  -cppcoreguidelines-pro-type-member-init,              # TODO: 174 findings in 58 files
+  -cppcoreguidelines-pro-type-reinterpret-cast,         # TODO: 203 findings in 43 files
+  -cppcoreguidelines-pro-type-static-cast-downcast,     # TODO: 4 findings in 1 file
+  -cppcoreguidelines-pro-type-union-access,             # TODO: 20 findings in 5 files
+  -cppcoreguidelines-pro-type-vararg,                   # TODO: 64 findings in 18 files
+  -cppcoreguidelines-special-member-functions,          # TODO: 352 findings in 323 files
+  -cppcoreguidelines-virtual-class-destructor,          # TODO: 3 findings in 1 file
+  -google-default-arguments,                            # TODO: 116 findings in 85 files
+  -google-explicit-constructor,                         # TODO: 164 findings in 158 files
+  -google-readability-casting,                          # TODO: 172 findings in 57 files
+  -google-readability-todo,                             # TODO: 97 findings in 65 files
+  -google-runtime-int,                                  # TODO: 37 findings in 31 files
+  -hicpp-multiway-paths-covered,                        # TODO: 244 findings in 82 files
+  -llvm-namespace-comment,                              # TODO: 495 findings in 464 files
+  -misc-const-correctness,                              # TODO: 2660 findings in 315 files
+  -misc-definitions-in-headers,                         # TODO: 17 findings in 10 files
+  -misc-non-private-member-variables-in-classes,        # TODO: 5180 findings in 536 files
+  -misc-unconventional-assign-operator,                 # TODO: 1 finding in 1 file
+  -misc-unused-alias-decls,                             # TODO: 2 findings in 1 file
+  -misc-unused-using-decls,                             # TODO: 2 findings in 1 file
+  -misc-use-internal-linkage,                           # TODO: 77 findings in 45 files
+  -modernize-avoid-c-arrays,                            # TODO: 218 findings in 81 files
+  -modernize-deprecated-headers,                        # TODO: 14 findings in 11 files
+  -modernize-loop-convert,                              # TODO: 11 findings in 8 files
+  -modernize-macro-to-enum,                             # TODO: 401 findings in 43 files
+  -modernize-pass-by-value,                             # TODO: 87 findings in 49 files
+  -modernize-raw-string-literal,                        # TODO: 3 findings in 2 files
+  -modernize-redundant-void-arg,                        # TODO: 137 findings in 69 files
+  -modernize-return-braced-init-list,                   # TODO: 79 findings in 29 files
+  -modernize-use-auto,                                  # TODO: 115 findings in 64 files
+  -modernize-use-bool-literals,                         # TODO: 11 findings in 2 files
+  -modernize-use-default-member-init,                   # TODO: 501 findings in 148 files
+  -modernize-use-emplace,                               # TODO: 6 findings in 1 file
+  -modernize-use-equals-default,                        # TODO: 146 findings in 123 files
+  -modernize-use-nullptr,                               # TODO: 40 findings in 19 files
+  -modernize-use-override,                              # TODO: 2177 findings in 154 files
+  -modernize-use-using,                                 # TODO: 414 findings in 174 files
+  -performance-for-range-copy,                          # TODO: 33 findings in 14 files
+  -performance-move-const-arg,                          # TODO: 99 findings in 36 files
+  -performance-move-constructor-init,                   # TODO: 5 findings in 5 files
+  -performance-noexcept-move-constructor,               # TODO: 5 findings in 5 files
+  -performance-unnecessary-copy-initialization,         # TODO: 11 findings in 7 files
+  -performance-unnecessary-value-param,                 # TODO: 236 findings in 95 files
+  -readability-braces-around-statements,                # TODO: 70 findings in 10 files
+  -readability-container-contains,                      # TODO: 53 findings in 20 files
+  -readability-container-data-pointer,                  # TODO: 103 findings in 16 files
+  -readability-container-size-empty,                    # TODO: 100 findings in 31 files
+  -readability-convert-member-functions-to-static,      # TODO: 103 findings in 48 files
+  -readability-duplicate-include,                       # TODO: 55 findings in 23 files
+  -readability-else-after-return,                       # TODO: 96 findings in 43 files
+  -readability-implicit-bool-conversion,                # TODO: 164 findings in 60 files
+  -readability-inconsistent-declaration-parameter-name, # TODO: 27 findings in 18 files
+  -readability-isolate-declaration,                     # TODO: 82 findings in 50 files
+  -readability-make-member-function-const,              # TODO: 65 findings in 30 files
+  -readability-math-missing-parentheses,                # TODO: 75 findings in 44 files
+  -readability-non-const-parameter,                     # TODO: 1 finding in 1 file
+  -readability-redundant-control-flow,                  # TODO: 3 findings in 3 files
+  -readability-redundant-declaration,                   # TODO: 1 finding in 1 file
+  -readability-redundant-smartptr-get,                  # TODO: 2 findings in 1 file
+  -readability-redundant-string-cstr,                   # TODO: 17 findings in 1 file
+  -readability-redundant-string-init,                   # TODO: 51 findings in 24 files
+  -readability-static-accessed-through-instance,        # TODO: 38 findings in 2 files
+  -readability-string-compare,                          # TODO: 1 finding in 1 file
+  -readability-uppercase-literal-suffix,                # TODO: 245 findings in 43 files
+
+# Project customization: Report findings in all headers of the project, so that they are not
+# filtered out by clang-tidy as belonging to "non-user code". Headers of dependencies are usually
+# system headers, for which clang-tidy does not report findings anyway.
+HeaderFilterRegex: '.*'
+FormatStyle: File
+
+CheckOptions:
+- key: bugprone-assert-side-effect.AssertMacros
+  value: Q_ASSERT,Q_ASSERT_X,Q_CHECK_PTR
+- key: bugprone-assert-side-effect.CheckFunctionCalls
+  value: '1'
+- key:
+    bugprone-implicit-widening-of-multiplication-result.UseCXXStaticCastsInCppSources
+  value: 'True'
+- key: bugprone-implicit-widening-of-multiplication-result.UseCXXHeadersInCppSources
+  value: 'True'
+- key: bugprone-sizeof-expression.WarnOnSizeOfIntegerExpression
+  value: '1'
+- key: bugprone-suspicious-string-compare.WarnOnLogicalNotComparison
+  value: '1'
+- key: cert-oop57-cpp.MemSetNames
+  value: ''
+- key: cert-oop57-cpp.MemCpyNames
+  value: ''
+- key: cert-oop57-cpp.MemCmpNames
+  value: ''
+- key: cppcoreguidelines-explicit-virtual-functions.IgnoreDestructors
+  value: '1'
+- key: cppcoreguidelines-explicit-virtual-functions.AllowOverrideAndFinal
+  value: '1'
+- key: cppcoreguidelines-init-variables.IncludeStyle
+  value: llvm
+- key: cppcoreguidelines-init-variables.MathHeader
+  value: <math.h>
+- key: cppcoreguidelines-narrowing-conversions.PedanticMode
+  value: '1'
+- key: cppcoreguidelines-no-malloc.Allocations
+  value: ''
+- key: cppcoreguidelines-no-malloc.Deallocations
+  value: ''
+- key: cppcoreguidelines-no-malloc.Reallocations
+  value: ''
+- key:
+    cppcoreguidelines-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic
+  value: '1'
+- key:
+    cppcoreguidelines-non-private-member-variables-in-classes.IgnorePublicMemberVariables
+  value: '1'
+- key: cppcoreguidelines-special-member-functions.AllowMissingMoveFunctions
+  value: '1'
+- key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor
+  value: '1'
+- key: google-build-namespaces.HeaderFileExtensions
+  value: ''
+- key: google-runtime-int.UnsignedTypePrefix
+  value: uint
+- key: google-runtime-int.SignedTypePrefix
+  value: int
+- key: google-runtime-int.TypeSuffix
+  value: ''
+- key: hicpp-braces-around-statements.ShortStatementLines
+  value: '0'
+- key: hicpp-move-const-arg.CheckTriviallyCopyableMove
+  value: '1'
+- key: hicpp-multiway-paths-covered.WarnOnMissingElse
+  value: '1'
+- key: hicpp-no-malloc.Allocations
+  value: ''
+- key: hicpp-no-malloc.Deallocations
+  value: ''
+- key: hicpp-no-malloc.Reallocations
+  value: ''
+- key: hicpp-use-equals-default.IgnoreMacros
+  value: '1'
+- key: llvm-namespace-comment.ShortNamespaceLines
+  value: '1'
+- key: llvm-namespace-comment.SpacesBeforeComments
+  value: '1'
+- key: misc-throw-by-value-catch-by-reference.WarnOnLargeObject
+  value: '1'
+- key: misc-use-internal-linkage.FixMode
+  value: UseStatic
+- key: modernize-use-emplace.ContainersWithPushBack
+  value: ''
+- key: modernize-use-emplace.IgnoreImplicitConstructors
+  value: '1'
+- key: modernize-use-emplace.SmartPointers
+  value: ''
+- key: modernize-use-emplace.TupleTypes
+  value: ''
+- key: modernize-use-emplace.TupleMakeFunctions
+  value: ''
+- key: modernize-use-equals-default.IgnoreMacros
+  value: '1'
+- key: modernize-use-equals-delete.IgnoreMacros
+  value: '1'
+- key: modernize-use-override.IgnoreDestructors
+  value: '1'
+- key: modernize-use-override.AllowOverrideAndFinal
+  value: '1'
+- key: modernize-use-using.IgnoreMacros
+  value: '1'
+- key: performance-faster-string-find.StringLikeClasses
+  value: ''
+- key: performance-for-range-copy.WarnOnAllAutoCopies
+  value: '1'
+- key: performance-for-range-copy.AllowedTypes
+  value: ''
+- key: performance-inefficient-string-concatenation.StrictMode
+  value: '0'
+- key: performance-inefficient-vector-operation.VectorLikeClasses
+  value: ''
+- key: performance-inefficient-vector-operation.EnableProto
+  value: '1'
+- key: performance-move-const-arg.CheckTriviallyCopyableMove
+  value: '1'
+- key: performance-unnecessary-copy-initialization.AllowedTypes
+  value: ''
+- key: performance-unnecessary-value-param.IncludeStyle
+  value: llvm
+- key: performance-unnecessary-value-param.AllowedTypes
+  value: ''
+- key: readability-braces-around-statements.ShortStatementLines
+  value: '0'
+- key: readability-else-after-return.WarnOnUnfixable
+  value: '1'
+- key: readability-else-after-return.WarnOnConditionVariables
+  value: '1'
+- key: readability-function-size.LineThreshold
+  value: '100'
+- key: readability-function-size.StatementThreshold
+  value: '800'
+- key: readability-function-size.BranchThreshold
+  value: '80'
+- key: readability-function-size.ParameterThreshold
+  value: '5'
+- key: readability-function-size.NestingThreshold
+  value: '5'
+- key: readability-function-size.VariableThreshold
+  value: '10'
+- key: readability-implicit-bool-conversion.AllowPointerConditions
+  value: '1'
+- key: readability-implicit-bool-conversion.UseUpperCaseLiteralSuffix
+  value: '1'
