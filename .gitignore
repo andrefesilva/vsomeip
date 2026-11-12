@@ -12,6 +12,7 @@
 /tools/CMakeFiles
 /logs
 !build_qnx/*
+/ccache/
 
 # AI assistant tools
 # GitHub Copilot

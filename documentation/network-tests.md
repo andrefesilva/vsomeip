@@ -82,6 +82,8 @@ This page will guide you to accomplish that goal.
     docker compose --project-directory zuul/network-tests up --scale slave=N
     ```
 
+The build - in `entrypoint-master` - uses **ccache**. Make sure to always use the latest OCI image defined in `zuul/vars/versions.yaml`. The cache is stored in the `ccache/` folder inside the repo directory (git-ignored) and is reused across runs. Set `CCACHE_DIR` on the host to use a different location. The cache statistics, if available, are printed at the end of the run.
+
 ## FAQ
 
 **Question**: I get a strange CMake error when I start the containers
